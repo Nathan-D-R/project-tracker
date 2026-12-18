@@ -156,8 +156,9 @@ def test_list_groups_by_status_with_needs_me_first(gh, t):
     gh.add_issue(MINE, "Old", status="Done", state="closed")
     out = t.list_text()
     lines = out.splitlines()
-    assert lines[0] == "Needs Me (1)" and "Please decide" in lines[1]
-    assert [ln for ln in lines if ln[0] != " "] == ["Needs Me (1)", "Inbox (1)", "Working (1)", "Waiting (1)"]
+    assert lines[0] == f"Repo: {MINE} (Board #1)"
+    assert lines[1] == "Needs Me (1)" and "Please decide" in lines[2]
+    assert [ln for ln in lines[1:] if ln[0] != " "] == ["Needs Me (1)", "Inbox (1)", "Working (1)", "Waiting (1)"]
     assert "Quick note, not on board" in out and "A pull request" not in out and "Old" not in out
 
 
@@ -166,7 +167,9 @@ def test_list_done_shows_closed_and_open_done_items(gh, t):
     gh.add_issue(MINE, "Finished", status="Working", state="closed")
     gh.add_issue(MINE, "Marked done on board", status="Done")
     out = t.list_text("done")
-    assert out.startswith("Done (2)") and "Finished" in out and "Marked done on board" in out and "Open one" not in out
+    lines = out.splitlines()
+    assert lines[0] == f"Repo: {MINE} (Board #1)" and lines[1] == "Done (2)"
+    assert "Finished" in out and "Marked done on board" in out and "Open one" not in out
 
 
 def test_status_of_closed_and_unplaced():
@@ -187,6 +190,7 @@ def test_inbox_stateless_lists_oldest_first_and_answered(gh, t):
     gh.add_comment(MINE, 6, "Use B", user="alice", created_at="2026-12-05T10:00:00Z")
     gh.add_comment(MINE, 6, "Agent: done", user="alice", created_at="2026-12-05T11:00:00Z")
     out = t.inbox_text()
+    assert out.splitlines()[0] == f"Repo: {MINE} (Board #1)"
     assert "Answered (1)" in out and "#5  Answered" in out
     assert "Waiting, no answer" not in out and "Agent spoke last" not in out
     assert out.index("First") < out.index("Second") and "Busy" not in out
@@ -195,7 +199,7 @@ def test_inbox_stateless_lists_oldest_first_and_answered(gh, t):
 
 
 def test_inbox_empty(t):
-    assert t.inbox_text() == "The inbox is empty."
+    assert t.inbox_text() == f"Repo: {MINE} (Board #1)\nThe inbox is empty."
 
 
 def test_show_marks_comment_authors_and_rejects_missing_or_pr(gh, t):
@@ -585,3 +589,60 @@ def test_board_items_detail_skips_null_graphql_nodes(gh):
     items = brd.Board(gh, "alice", 1).items_detail(MINE)
     assert list(items.keys()) == [1]
 
+
+def test_workspace_root_supports_prefixed_env_and_skips_example_only_dirs(tmp_path: Path):
+    ws = tmp_path / "main-ws"
+    (ws / "config" / "env").mkdir(parents=True)
+    (ws / "config" / "env" / "tracker.env").write_text(f"{cfg.CONFIG_KEY}={MINE}\n", encoding="utf-8")
+
+    # External worktree with no config/env falls back to *_WORKSPACE_ROOT
+    ext = tmp_path / "external-wt"
+    ext.mkdir()
+    assert cfg.workspace_root({"TEAM_WORKSPACE_ROOT": str(ws)}, ext) == ws
+    assert cfg.configured_repo({"TEAM_WORKSPACE_ROOT": str(ws)}, ext) == MINE
+
+    # Sibling clone that has only config/env/tracker.example.env still uses *_WORKSPACE_ROOT
+    sibling = tmp_path / "agent-ws"
+    (sibling / "config" / "env").mkdir(parents=True)
+    (sibling / "config" / "env" / "tracker.example.env").write_text("NOTES_REPO=example/notes\n", encoding="utf-8")
+    assert cfg.workspace_root({"TEAM_WORKSPACE_ROOT": str(ws)}, sibling) == ws
+
+    # Nested worktree with example-only config/env walks up to parent workspace with real tracker.env
+    nested = ws / "worktrees" / "repo" / "topic"
+    (nested / "config" / "env").mkdir(parents=True)
+    (nested / "config" / "env" / "tracker.example.env").write_text("NOTES_REPO=example/notes\n", encoding="utf-8")
+    assert cfg.workspace_root({}, nested) == ws
+
+    # Explicit TRACKER_WORKSPACE_ROOT and WORKSPACE_ROOT win over *_WORKSPACE_ROOT
+    override = tmp_path / "override"
+    override.mkdir()
+    assert cfg.workspace_root({"TEAM_WORKSPACE_ROOT": str(ws), "WORKSPACE_ROOT": str(override)}, ext) == override
+    assert (
+        cfg.workspace_root(
+            {"TEAM_WORKSPACE_ROOT": str(ws), "WORKSPACE_ROOT": str(override), "TRACKER_WORKSPACE_ROOT": str(ext)},
+            ext,
+        )
+        == ext
+    )
+
+    # Local real tracker.env wins over *_WORKSPACE_ROOT
+    local_ws = tmp_path / "local-ws"
+    (local_ws / "config" / "env").mkdir(parents=True)
+    (local_ws / "config" / "env" / "tracker.env").write_text("NOTES_REPO=alice/local\n", encoding="utf-8")
+    assert cfg.workspace_root({"TEAM_WORKSPACE_ROOT": str(ws)}, local_ws) == local_ws
+
+    # Unrelated *_WORKSPACE_ROOT without config/env is ignored
+    unrelated = tmp_path / "no-config"
+    unrelated.mkdir()
+    assert cfg.workspace_root({"OTHER_WORKSPACE_ROOT": str(unrelated)}, ext) is None
+
+    # Prefixed workspace root also resolves links.env
+    (ws / "config" / "env" / "links.env").write_text(
+        "ONEDRIVE_URL=https://tenant-my.sharepoint.com/personal/alice_example_com\n",
+        encoding="utf-8",
+    )
+    loaded_links = tr_links.load_link_config({"TEAM_WORKSPACE_ROOT": str(ws)}, ext)
+    assert tr_links.url(r"Projects\Alpha\Doc.docx", loaded_links).endswith("/Documents/Projects/Alpha/Doc.docx?web=1")
+
+    # When multiple *_WORKSPACE_ROOT vars exist, prefer the one containing real config files
+    assert cfg.workspace_root({"ALPHA_WORKSPACE_ROOT": str(sibling), "ZETA_WORKSPACE_ROOT": str(ws)}, ext) == ws

@@ -50,7 +50,7 @@ project-tracker setup
 - Pass `--map Status=Option` (repeatable) if your board's Status options use different names (for example, `--map Inbox=Backlog`). Nothing on the board is renamed.
 - Pass `--clone-dir <folder>` to use an existing local clone or choose a custom clone directory.
 
-`setup` writes `config/env/tracker.env` inside your workspace root (discovered from `TRACKER_WORKSPACE_ROOT`, `WORKSPACE_ROOT`, or the nearest parent directory containing `config/env`):
+`setup` writes `config/env/tracker.env` inside your workspace root (discovered from `TRACKER_WORKSPACE_ROOT`, `WORKSPACE_ROOT`, any `*_WORKSPACE_ROOT` directory containing `config/env`, or the nearest parent directory containing `config/env`):
 
 ```ini
 NOTES_REPO=alice/notes

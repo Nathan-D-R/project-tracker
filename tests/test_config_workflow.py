@@ -159,11 +159,17 @@ def test_custom_fields_due_command_and_group_by_field(env_and_gh, capsys):
     assert run_cli(gh, env, "due", "2", "not-a-date") == 1
     capsys.readouterr()
 
-    # list --status groups by Size in configured option order, Unset last
+    # list --status groups by Size in configured option order, Unset last, with active repo header
     assert run_cli(gh, env, "list", "--status", "Needs You") == 0
     out = capsys.readouterr().out
+    assert out.splitlines()[0] == f"Repo: {MINE} (Board #1)"
     assert out.index("== Quick (1) ==") < out.index("== Deep dive (1) ==") < out.index("== Unset (1) ==")
     assert "Quick check" in out and "Deep work" in out and "Unsized check" in out
+
+    # Empty grouped status view still includes the active repo header
+    assert run_cli(gh, env, "list", "--status", "Scheduled") == 0
+    empty_out = capsys.readouterr().out.strip()
+    assert empty_out == f"Repo: {MINE} (Board #1)\nScheduled (0)"
 
 
 def test_labels_parent_project_native_sub_issues_and_filters(env_and_gh, capsys):

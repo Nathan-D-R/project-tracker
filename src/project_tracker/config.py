@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Mapping
 
 from .gh import TrackerError
-from .links import LinkConfig, load_link_config
+from .links import LinkConfig, find_workspace_root, load_link_config
 
 DEFAULT_STATUSES = ("Inbox", "Working", "Needs Me", "Waiting", "Done")
 DEFAULT_STATUS_COLORS = {
@@ -57,16 +57,8 @@ def parse_status_map(text: str | None) -> dict[str, str]:
 
 
 def workspace_root(env: Mapping[str, str] | None = None, start: Path | None = None) -> Path | None:
-    """Workspace root: TRACKER_WORKSPACE_ROOT / WORKSPACE_ROOT, else nearest parent containing `config/env`."""
-    env = os.environ if env is None else env
-    for key in ("TRACKER_WORKSPACE_ROOT", "WORKSPACE_ROOT"):
-        if env.get(key):
-            return Path(env[key])
-    here = (start or Path.cwd()).resolve()
-    for folder in (here, *here.parents):
-        if (folder / "config" / "env").is_dir():
-            return folder
-    return None
+    """Workspace root: TRACKER_WORKSPACE_ROOT / WORKSPACE_ROOT, local config, any *_WORKSPACE_ROOT with `config/env`, else nearest parent with `config/env`."""
+    return find_workspace_root(env, start)
 
 
 def config_path(env: Mapping[str, str] | None = None, start: Path | None = None) -> Path | None:

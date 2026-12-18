@@ -42,26 +42,28 @@ def test_baseline_inbox_seen_and_state_transitions(gh, tmp_path: Path):
 
     tracker = tr_core.Tracker(gh, MINE, brd.Board(gh, "alice", 1), state=StateStore(state_file))
 
-    # Before baseline, unseen issue appears in inbox
+    # Before baseline, unseen issue appears in inbox with active repo header
     first_inbox = tracker.inbox_text()
+    assert first_inbox.splitlines()[0] == f"Repo: {MINE} (Board #1)"
     assert "#1  First item" in first_inbox and "new issue not yet seen" in first_inbox
 
     # Baseline marks everything seen -> inbox empty
     assert "Marked 1 items as seen." in tracker.baseline()
-    assert tracker.inbox_text() == "The inbox is empty."
+    assert tracker.inbox_text() == f"Repo: {MINE} (Board #1)\nThe inbox is empty."
 
     # Agent comment does NOT trigger inbox
     gh.add_comment(MINE, 1, "Agent: progress update", created_at="2026-12-05T11:00:00Z")
-    assert tracker.inbox_text() == "The inbox is empty."
+    assert tracker.inbox_text() == f"Repo: {MINE} (Board #1)\nThe inbox is empty."
 
     # User comment DOES trigger inbox
     gh.add_comment(MINE, 1, "Looks good, proceed with option B", created_at="2026-12-05T12:00:00Z")
     out = tracker.inbox_text()
+    assert out.splitlines()[0] == f"Repo: {MINE} (Board #1)"
     assert "#1  First item  [Working]" in out and "Looks good, proceed with option B" in out
 
     # Marking seen clears it
     assert tracker.mark_seen([1]) == "Seen #1."
-    assert tracker.inbox_text() == "The inbox is empty."
+    assert tracker.inbox_text() == f"Repo: {MINE} (Board #1)\nThe inbox is empty."
 
     # Closing an issue in GitHub triggers state-change note
     gh.repos[MINE]["issues"][1]["state"] = "closed"
@@ -110,7 +112,9 @@ def test_cli_state_and_watch_once(gh, tmp_path: Path, capsys):
         assert capsys.readouterr().out == ""
         gh.add_comment(MINE, 1, "New instruction", created_at="2026-12-06T10:00:00Z")
         assert tr_cli.main(["watch", "--once"], gh=gh) == 0
-        assert "New instruction" in capsys.readouterr().out
+        watch_out = capsys.readouterr().out
+        assert watch_out.splitlines()[0] == f"Repo: {MINE} (Board #1)"
+        assert "New instruction" in watch_out
         assert tr_cli.main(["seen", "1"], gh=gh) == 0
         assert "Seen #1." in capsys.readouterr().out
 

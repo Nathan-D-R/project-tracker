@@ -114,12 +114,39 @@ def _usable_url(value: str | None) -> str:
     return "" if not value or "<" in value else value
 
 
-def _workspace_root(env: Mapping[str, str], start: Path | None) -> Path | None:
+_CONFIG_MARKERS = ("tracker.env", "tracker.toml", "links.env")
+
+
+def _has_config_file(folder: Path) -> bool:
+    env_dir = folder / "config" / "env"
+    return any((env_dir / name).is_file() for name in _CONFIG_MARKERS)
+
+
+def find_workspace_root(env: Mapping[str, str] | None = None, start: Path | None = None) -> Path | None:
+    """Locate workspace root from explicit env vars, local config, any *_WORKSPACE_ROOT with config/env, or parent config/env."""
+    env = os.environ if env is None else env
     for key in ("TRACKER_WORKSPACE_ROOT", "WORKSPACE_ROOT"):
         if env.get(key):
-            return Path(env[key])
+            return Path(env[key]).expanduser()
     here = (start or Path.cwd()).resolve()
+    for folder in (here, *here.parents):
+        if _has_config_file(folder):
+            return folder
+    prefixed = [
+        Path(env[key]).expanduser()
+        for key in sorted(env)
+        if key.endswith("_WORKSPACE_ROOT") and env.get(key) and (Path(env[key]).expanduser() / "config" / "env").is_dir()
+    ]
+    if prefixed:
+        for candidate in prefixed:
+            if _has_config_file(candidate):
+                return candidate
+        return prefixed[0]
     return next((f for f in (here, *here.parents) if (f / "config" / "env").is_dir()), None)
+
+
+def _workspace_root(env: Mapping[str, str], start: Path | None) -> Path | None:
+    return find_workspace_root(env, start)
 
 
 def read_links_env(env: Mapping[str, str] | None = None, start: Path | None = None) -> dict[str, str]:

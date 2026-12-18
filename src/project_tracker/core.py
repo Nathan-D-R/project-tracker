@@ -209,6 +209,12 @@ class Tracker:
         rows = self.gh.api("GET", f"repos/{self.repo}/issues/{number}/sub_issues?per_page=100", paginate=True) or []
         return [row for row in rows if "pull_request" not in row]
 
+    def _repo_header(self) -> str:
+        board_num = getattr(self.board, "number", None)
+        if board_num is not None:
+            return f"Repo: {self.repo} (Board #{board_num})"
+        return f"Repo: {self.repo}"
+
     def _format_list_row(self, issue: dict, board_item: BoardItem | None, *, omit_field: str | None = None) -> str:
         updated = short_date(issue["updated_at"], self.config.timezone)
         extras: list[str] = []
@@ -275,7 +281,7 @@ class Tracker:
             matched = [it for it in filtered if status_of(it, statuses, self.config) in target_statuses]
             if not matched:
                 header = wanted or self.config.statuses.review_status
-                return f"{header} (0)"
+                return f"{self._repo_header()}\n{header} (0)"
             option_order = list(group_cfg.options)
             buckets: dict[str, list[dict]] = {}
             for item in matched:
@@ -290,7 +296,7 @@ class Tracker:
             if "Unset" in buckets:
                 ordered_keys.append("Unset")
 
-            out: list[str] = []
+            out: list[str] = [self._repo_header()]
             for key in ordered_keys:
                 rows = sorted(buckets[key], key=lambda r: r["updated_at"], reverse=True)
                 out.append(f"== {key} ({len(rows)}) ==")
@@ -303,7 +309,7 @@ class Tracker:
             st = status_of(item, statuses, self.config)
             groups.setdefault(st, []).append(item)
 
-        out = []
+        out = [self._repo_header()]
         for name in target_statuses:
             rows = sorted(groups.get(name, []), key=lambda r: r["updated_at"], reverse=True)
             if rows or not wanted:
@@ -345,13 +351,13 @@ class Tracker:
                 by_issue.setdefault(int(tail), []).append(comment)
         return issues, by_issue
 
-    def inbox_text(self) -> str:
+    def _inbox_body(self) -> str | None:
         if self.state is not None:
             state_data = self.state.load()
             issues, by_issue = self._all_issues_with_comments(state_data)
             found = list(diff_inbox(issues, by_issue, state_data, self.config.agent_prefix))
             if not found:
-                return "The inbox is empty."
+                return None
             statuses = self._statuses()
             out: list[str] = []
             for issue, new_comments, notes in found:
@@ -372,7 +378,7 @@ class Tracker:
         rows = [i for i in items if status_of(i, statuses, self.config) == inbox_st]
         answered = [i for i in items if status_of(i, statuses, self.config) == review_st and self._answered(i)]
         if not rows and not answered:
-            return "The inbox is empty."
+            return None
         rows.sort(key=lambda r: r["created_at"])
         out = []
         if answered:
@@ -386,6 +392,10 @@ class Tracker:
             if first:
                 out.append(f"      {first}")
         return "\n".join(out)
+
+    def inbox_text(self) -> str:
+        body = self._inbox_body()
+        return f"{self._repo_header()}\n{body if body is not None else 'The inbox is empty.'}"
 
     def show_text(self, number: int) -> str:
         issue = self._issue(number)
@@ -820,9 +830,9 @@ class Tracker:
             polls += 1
             self._on_board = None
             try:
-                text = self.inbox_text()
-                if text != "The inbox is empty.":
-                    return text
+                body = self._inbox_body()
+                if body is not None:
+                    return f"{self._repo_header()}\n{body}"
             except GhError as exc:
                 if max_polls is not None and polls >= max_polls:
                     raise
