@@ -1,0 +1,26 @@
+[project]
+name = "project-tracker"
+version = "0.1.0"
+description = "Personal work tracker CLI backed by GitHub Issues and Projects v2 (standard library only, plus tzdata on Windows)"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = [
+    "tzdata>=2024.1; sys_platform == 'win32'",
+]
+
+[project.scripts]
+project-tracker = "project_tracker.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/project_tracker"]
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

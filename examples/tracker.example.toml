@@ -1,0 +1,102 @@
+# Example configuration for project-tracker.
+# Save as `config/env/tracker.toml`, `<NOTES_DIR>/.tracker.toml`, or pass via `TRACKER_CONFIG`.
+# Every section is optional; omitting this file gives the default 5-column board.
+
+[tracker]
+repo = "alice/notes"
+board = 1
+state_file = ".tracker-state.json"
+agent_prefix = "Agent:"
+timezone = "America/New_York"
+require_ascii = true
+notes_branch = "notes"
+
+[statuses]
+order = ["Needs You", "Scheduled", "Active", "Queued", "Later", "Done"]
+list_order = ["Needs You", "Scheduled", "Active", "Queued", "Later"]
+inbox_status = "Queued"
+review_status = "Needs You"
+done_status = "Done"
+later_status = "Later"
+approval_required_statuses = ["Scheduled"]
+
+[statuses.aliases]
+"Review" = "Needs You"
+"Ready to Send" = "Scheduled"
+
+[statuses.colors]
+"Needs You" = "RED"
+"Scheduled" = "ORANGE"
+"Active" = "BLUE"
+"Queued" = "GRAY"
+"Later" = "YELLOW"
+"Done" = "GREEN"
+
+[labels]
+allowed = ["Admin", "Research", "Operations", "Engineering"]
+required = false
+parent_label = "Project"
+block_parent_in_review = true
+
+[fields]
+group_by_field = "Size"
+warn_if_missing_in_review = ["Size"]
+
+[[fields.custom]]
+name = "Size"
+type = "single_select"
+options = ["Quick", "Sit-down", "Deep dive"]
+
+[[fields.custom]]
+name = "Kind"
+type = "single_select"
+options = ["send", "do", "decide", "ask"]
+
+[[fields.custom]]
+name = "Due"
+board_names = ["Due", "Due date"]
+type = "date"
+
+[gates]
+action_mode = "heading"  # "ask_line" | "heading" | "either" | "none"
+action_headings = ["## Your action", "## Needs you"]
+single_question = true
+blocked_opening_headings = ["Current state", "History", "Timeline", "Progress", "What changed"]
+warn_opening_headings = ["Background", "Context", "Overview", "Summary", "Status"]
+no_local_paths = true
+require_evidence_label = "Rests on:"
+require_evidence_for_kinds = ["send"]
+warn_evidence_title_patterns = ["\\breferral\\b", "\\binstructions\\b"]
+deliverable_lint_cmd = ["uv", "run", "scripts/lint_deliverable.py", "{path}"]
+require_verified_flag = true
+
+[links]
+strict_bare_paths = true
+plain_extensions = [".zip", ".bin"]
+
+[links.prefixes]
+N = "alice/notes"
+A = "acme/analytics"
+D = "acme/docs"
+
+[[links.rules]]
+name = "cloud"
+prefixes = ["Projects\\", "Packets\\"]
+style = "template"
+base_url_env = "CLOUD_DRIVE_URL"
+base_url = "https://cloud.example.com/personal/alice"
+folder_url_template = "{base}/folders/{quoted_path}"
+file_url_template = "{base}/files/{quoted_slash_path}?web=1"
+
+[[links.rules]]
+name = "team_site"
+prefixes = ["General\\"]
+style = "sharepoint_site"
+base_url_env = "TEAM_SITE_URL"
+library = "Shared Documents"
+
+[[links.rules]]
+name = "network_share"
+prefixes = ["\\\\fileserver"]
+style = "plain"
+require_backticks = true
